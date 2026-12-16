@@ -3,6 +3,7 @@ set -eu
 
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 kubeconfig_path=${KUBECONFIG:-"$repo_dir/.okd-local/qemu/kubeconfig"}
+qemu_state_dir="$repo_dir/.okd-local/qemu"
 oc_bin=${OC_BIN:-/opt/homebrew/bin/oc}
 
 if [ ! -x "$oc_bin" ]; then
@@ -12,6 +13,46 @@ fi
 if [ -z "$oc_bin" ] || [ ! -x "$oc_bin" ]; then
   echo "oc was not found. Install it with: brew install openshift-cli" >&2
   exit 127
+fi
+
+if [ "${1:-}" = "status" ]; then
+  if [ -n "${KUBECONFIG:-}" ]; then
+    printf 'Cluster config: %s\n' "$KUBECONFIG"
+    printf 'Local QEMU VM: not selected (KUBECONFIG points to another cluster)\n'
+  else
+    pid_file="$qemu_state_dir/qemu.pid"
+    if [ -s "$pid_file" ]; then
+      vm_pid=$(cat "$pid_file")
+      vm_process=$(ps -p "$vm_pid" -o comm= 2>/dev/null || true)
+      case "$vm_process" in
+        *qemu-system-x86_64*)
+          printf 'Local QEMU VM: running (PID %s)\n' "$vm_pid"
+          ;;
+        *)
+          printf 'Local QEMU VM: stopped (stale PID file)\n'
+          ;;
+      esac
+    else
+      printf 'Local QEMU VM: stopped\n'
+    fi
+  fi
+
+  if [ -r "$kubeconfig_path" ] && "$oc_bin" --kubeconfig "$kubeconfig_path" --request-timeout=5s get --raw=/readyz >/dev/null 2>&1; then
+    printf 'Kubernetes API: responding\n'
+  else
+    printf 'Kubernetes API: not responding\n'
+  fi
+
+  if [ "$(uname -s)" = Darwin ]; then
+    host_memory_bytes=$(sysctl -n hw.memsize 2>/dev/null || true)
+    if [ -n "$host_memory_bytes" ]; then
+      host_memory_gib=$((host_memory_bytes / 1073741824))
+      printf 'Host: %s, %s GiB RAM\n' "$(uname -m)" "$host_memory_gib"
+    fi
+  fi
+  printf 'Project local VM template: AMD64 emulation, 4 vCPU, 12 GiB RAM\n'
+  printf 'OKD 5 single-node minimum: 4 vCPU, 16 GiB RAM, 120 GB storage\n'
+  exit 0
 fi
 
 if [ ! -r "$kubeconfig_path" ]; then

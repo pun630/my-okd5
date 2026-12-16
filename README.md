@@ -50,9 +50,23 @@ Lab เรียก health endpoint ของ Grafana, Perses, OpenObserve แ�
 
 ## OKD Single Node บน Mac เครื่องนี้
 
-VMware Fusion เปิด VM ARM64 ได้ แต่แพ็กเกจคลัสเตอร์ OKD 5.0.9 ที่ตรวจจาก Quay เป็น AMD64 ตัวติดตั้งจึงปฏิเสธการสร้าง Node ARM64
+ตรวจสถานะ VM และ Kubernetes API ด้วยคำสั่งนี้:
 
-ชุดทดลองใน `.okd-local/qemu` ใช้แพ็กเกจ OKD 5.0.9 ทางการผ่าน QEMU ด้วย 4 vCPU, RAM 12 GB และดิสก์แบบขยายตามการใช้งานขนาด 125 GB ตัวติดตั้งสร้างไฟล์ Ignition แล้ว RAM ที่ให้ VM ต่ำกว่าขั้นต่ำ 16 GB ของ Single Node และการจำลอง CPU อาจทำให้บูตช้า
+```sh
+./okd status
+```
+
+ชุดติดตั้งในเครื่องนี้เป็น OKD 5.0.9 แบบ AMD64 ที่จำลอง CPU ผ่าน QEMU เพราะ VM ARM64 ของ VMware Fusion ใช้กับแพ็กเกจคลัสเตอร์ชุดนี้ไม่ได้ ไฟล์ตั้งค่า QEMU ที่เตรียมไว้จัดสรร RAM 12 GiB ซึ่งต่ำกว่าขั้นต่ำของ OKD 5 Single Node ที่ระบุ 4 vCPU, RAM 16 GiB และดิสก์ 120 GB [ข้อกำหนด OKD 5 Single Node](https://docs.okd.io/5.0/installing/installing_sno/install-sno-preparing-to-install-sno.html)
+
+Mac เครื่องนี้มี RAM รวม 16 GiB จึงไม่เหลือทรัพยากรให้ macOS หากแบ่ง RAM ขั้นต่ำทั้งหมดให้ VM และการจำลอง AMD64 ผ่าน QEMU อาจทำงานช้า สำหรับคลัสเตอร์ OKD 5 ที่พร้อมใช้งาน ให้ใช้เครื่องหรือ VM AMD64 ที่จัดสรรทรัพยากรขั้นต่ำให้ Node ได้ครบ แล้วชี้ `KUBECONFIG` ไปยังไฟล์ของคลัสเตอร์:
+
+```sh
+KUBECONFIG=/path/to/kubeconfig ./okd get nodes
+```
+
+เมื่อเชื่อมคลัสเตอร์จริงแล้วจึงตั้งค่า Thanos datasource ให้ Grafana/Perses ตามหัวข้อก่อนหน้า ส่วน Grafana, Prometheus, Perses และ OpenObserve ใน Docker ของ Mac ยังใช้ดูข้อมูล Lab ในเครื่องได้ตามปกติ
+
+ชุดทดลองใน `.okd-local/qemu` มีไฟล์ Ignition, ISO และดิสก์ VM ขนาดขยายตามการใช้งาน 125 GB เตรียมไว้แล้ว แต่ยังไม่ใช่คลัสเตอร์ที่ใช้งานได้จนกว่า `./okd get nodes` จะแสดง Node สถานะ `Ready`
 
 ดูความคืบหน้าของ ISO ใน `.okd-local/qemu/iso-download.log` และ Log บูตของ VM ใน `.okd-local/qemu/console.log` ใน OpenObserve สตรีม `okd_bootstrap` เก็บสถานะจริงของบริการติดตั้งที่อ่านจาก VM
 
