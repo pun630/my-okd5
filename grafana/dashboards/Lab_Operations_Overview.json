@@ -1,0 +1,599 @@
+{
+  "id": null,
+  "uid": "lab-operations-overview",
+  "title": "Lab · Operations Overview",
+  "description": "สถานะของบริการบน Docker Desktop จาก HTTP probes และ metrics ที่เก็บในเครื่อง",
+  "tags": [
+    "local",
+    "operations"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 2,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "link",
+      "title": "ค้น log ใน OpenObserve",
+      "url": "http://127.0.0.1:5080/",
+      "targetBlank": true
+    },
+    {
+      "type": "link",
+      "title": "เปิด OKD Operations Overview",
+      "url": "/d/okd5-operations-overview"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Dev · บริการตอบผู้ใช้หรือไม่",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "สถานะ HTTP ล่าสุด",
+      "description": "ตรวจ health endpoint ของแต่ละบริการทุก 30 วินาที",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "okd5-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "okd5-lab-prometheus"
+          },
+          "expr": "probe_success{job=\"lab-http\"}",
+          "legendFormat": "{{service}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "ไม่มีข้อมูล",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "ตรวจไม่ผ่าน",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "ตอบปกติ",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "ไม่มีข้อมูล",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "wideLayout": false,
+        "text": {
+          "valueSize": 28
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "HTTP 5xx ใน 5 นาที",
+      "description": "สัดส่วนของ HTTP probe ที่ได้รหัส 500–599 จากคำขอที่ได้รหัสตอบกลับ",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "okd5-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "okd5-lab-prometheus"
+          },
+          "expr": "100 * avg_over_time(((probe_http_status_code{job=\"lab-http\"} >= bool 500) * (probe_http_status_code{job=\"lab-http\"} < bool 600) and (probe_http_status_code{job=\"lab-http\"} > 0))[5m:30s])",
+          "legendFormat": "{{service}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "ไม่มีข้อมูล",
+          "unit": "percent",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "ไม่มีข้อมูล",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "wideLayout": false,
+        "text": {
+          "valueSize": 28
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "P95 · เวลาตอบจาก HTTP probe",
+      "description": "เปอร์เซ็นไทล์ที่ 95 ของเวลาตอบในช่วง 5 นาทีต่อบริการ",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "okd5-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "okd5-lab-prometheus"
+          },
+          "expr": "quantile_over_time(0.95, probe_duration_seconds{job=\"lab-http\"}[5m])",
+          "legendFormat": "{{service}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "ไม่มีข้อมูล",
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "ไม่มีข้อมูล",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "row",
+      "title": "Infra · ทรัพยากรของบริการใน Lab",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "RAM ของโปรเซส",
+      "description": "หน่วยความจำ RSS ของบริการที่เปิด process metrics ใน Docker",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "okd5-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "okd5-lab-prometheus"
+          },
+          "expr": "process_resident_memory_bytes{job=\"lab-processes\"} or label_replace(process_resident_memory_bytes{job=\"prometheus\"}, \"service\", \"prometheus\", \"job\", \".*\")",
+          "legendFormat": "{{service}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "ไม่มีข้อมูล",
+          "unit": "bytes",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "ไม่มีข้อมูล",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Network · เส้นทางจากตัวตรวจไปยังบริการ",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "เวลาค้น DNS และเปิดการเชื่อมต่อ",
+      "description": "เวลาที่ตัวตรวจ HTTP ใช้ค้นชื่อและเชื่อมไปยัง Gateway ใน Docker",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "okd5-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "okd5-lab-prometheus"
+          },
+          "expr": "probe_http_duration_seconds{job=\"lab-http\",phase=~\"resolve|connect\"}",
+          "legendFormat": "{{service}} · {{phase}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "ไม่มีข้อมูล"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "สถานะการเก็บข้อมูล",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Prometheus อ่าน metrics ได้ไหม",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "okd5-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "okd5-lab-prometheus"
+          },
+          "expr": "up{job=~\"prometheus|lab-logs|lab-processes\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "ไม่มีข้อมูล",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "อ่านไม่ได้",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "อ่านได้",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "ไม่มีข้อมูล",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "wideLayout": false,
+        "text": {
+          "valueSize": 28
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Log ที่ส่งถึง OpenObserve ใน 5 นาที",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "okd5-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "okd5-lab-prometheus"
+          },
+          "expr": "sum(increase(fluentbit_output_proc_records_total{job=\"lab-logs\"}[5m]))",
+          "legendFormat": "รายการ",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "ไม่มีข้อมูล",
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "ไม่มีข้อมูล",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "gray",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "wideLayout": false,
+        "text": {
+          "valueSize": 28
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+kind: GlobalDatasource
+metadata:
+  name: prometheus-lab
+spec:
+  display:
+    name: Prometheus Lab
+  default: true
+  plugin:
+    kind: PrometheusDatasource
+    spec:
+      proxy:
+        kind: HTTPProxy
+        spec:
+          url: http://prometheus:9090

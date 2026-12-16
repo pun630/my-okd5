@@ -1,0 +1,10 @@
+database:
+  file:
+    folder: /perses
+provisioning:
+  folders:
+    - /etc/perses/provisioning
+datasource:
+  proxy:
+    allowed_hosts:
+      - prometheus

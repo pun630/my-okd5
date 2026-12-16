@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+kubeconfig_path=${KUBECONFIG:-"$repo_dir/.okd-local/qemu/kubeconfig"}
+oc_bin=${OC_BIN:-/opt/homebrew/bin/oc}
+
+if [ ! -x "$oc_bin" ]; then
+  oc_bin=$(command -v oc || true)
+fi
+
+if [ -z "$oc_bin" ] || [ ! -x "$oc_bin" ]; then
+  echo "oc was not found. Install it with: brew install openshift-cli" >&2
+  exit 127
+fi
+
+if [ ! -r "$kubeconfig_path" ]; then
+  echo "Local OKD kubeconfig was not found at $kubeconfig_path" >&2
+  exit 1
+fi
+
+exec "$oc_bin" --kubeconfig "$kubeconfig_path" "$@"

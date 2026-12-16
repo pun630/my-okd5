@@ -1,0 +1,164 @@
+kind: Dashboard
+metadata:
+  name: operations-overview
+  project: okd5-lab
+spec:
+  display:
+    name: Lab · Operations Overview
+    description: สถานะและเวลาตอบของบริการใน Docker Desktop จากการตรวจ HTTP ในเครื่อง
+  duration: 30m
+  refreshInterval: 30s
+  panels:
+    health:
+      kind: Panel
+      spec:
+        display:
+          name: สถานะ HTTP ล่าสุด
+          description: ค่า 1 คือ health endpoint ตอบตามที่กำหนด ค่า 0 คือตรวจไม่ผ่าน
+        plugin:
+          kind: StatChart
+          spec:
+            calculation: last-number
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'probe_success{job="lab-http"}'
+                  seriesNameFormat: '{{service}}'
+    errors:
+      kind: Panel
+      spec:
+        display:
+          name: HTTP 5xx ใน 5 นาที (%)
+          description: สัดส่วนของคำขอที่ได้รหัส 500–599 จากคำขอที่ได้รหัสตอบกลับ
+        plugin:
+          kind: StatChart
+          spec:
+            calculation: last-number
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: >-
+                    100 * avg_over_time(((probe_http_status_code{job="lab-http"} >= bool 500)
+                    * (probe_http_status_code{job="lab-http"} < bool 600)
+                    and (probe_http_status_code{job="lab-http"} > 0))[5m:30s])
+                  seriesNameFormat: '{{service}}'
+    latency:
+      kind: Panel
+      spec:
+        display:
+          name: P95 · เวลาตอบ HTTP probe (ms)
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: '1000 * quantile_over_time(0.95, probe_duration_seconds{job="lab-http"}[5m])'
+                  seriesNameFormat: '{{service}}'
+    memory:
+      kind: Panel
+      spec:
+        display:
+          name: RAM ของโปรเซส (MiB)
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: >-
+                    (process_resident_memory_bytes{job="lab-processes"}
+                    or label_replace(process_resident_memory_bytes{job="prometheus"}, "service", "prometheus", "job", ".*")) / 1048576
+                  seriesNameFormat: '{{service}}'
+    network:
+      kind: Panel
+      spec:
+        display:
+          name: เวลาค้น DNS และเปิดการเชื่อมต่อ (ms)
+          description: เวลาที่ตัวตรวจ HTTP ใช้ค้นชื่อและเชื่อมไปยัง Gateway ใน Docker
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: '1000 * probe_http_duration_seconds{job="lab-http",phase=~"resolve|connect"}'
+                  seriesNameFormat: '{{service}} · {{phase}}'
+    targets:
+      kind: Panel
+      spec:
+        display:
+          name: Prometheus อ่าน metrics ได้ไหม
+          description: ค่า 1 คืออ่านได้ ค่า 0 คืออ่านไม่ได้
+        plugin:
+          kind: StatChart
+          spec:
+            calculation: last-number
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'up{job=~"prometheus|lab-logs|lab-processes"}'
+                  seriesNameFormat: '{{instance}}'
+    logs:
+      kind: Panel
+      spec:
+        display:
+          name: Log ที่ส่งถึง OpenObserve ใน 5 นาที
+        plugin:
+          kind: StatChart
+          spec:
+            calculation: last-number
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'sum(increase(fluentbit_output_proc_records_total{job="lab-logs"}[5m]))'
+                  seriesNameFormat: รายการ
+  layouts:
+    - kind: Grid
+      spec:
+        display:
+          title: Dev · บริการตอบผู้ใช้หรือไม่
+        items:
+          - {x: 0, y: 0, width: 12, height: 5, content: {$ref: '#/spec/panels/health'}}
+          - {x: 12, y: 0, width: 12, height: 5, content: {$ref: '#/spec/panels/errors'}}
+          - {x: 0, y: 5, width: 24, height: 8, content: {$ref: '#/spec/panels/latency'}}
+    - kind: Grid
+      spec:
+        display:
+          title: Infra · ทรัพยากรของบริการใน Lab
+        items:
+          - {x: 0, y: 0, width: 24, height: 7, content: {$ref: '#/spec/panels/memory'}}
+    - kind: Grid
+      spec:
+        display:
+          title: Network · เส้นทางจากตัวตรวจไปยังบริการ
+        items:
+          - {x: 0, y: 0, width: 24, height: 7, content: {$ref: '#/spec/panels/network'}}
+    - kind: Grid
+      spec:
+        display:
+          title: สถานะการเก็บข้อมูล
+        items:
+          - {x: 0, y: 0, width: 12, height: 5, content: {$ref: '#/spec/panels/targets'}}
+          - {x: 12, y: 0, width: 12, height: 5, content: {$ref: '#/spec/panels/logs'}}
