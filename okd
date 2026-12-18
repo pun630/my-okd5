@@ -4,6 +4,13 @@ set -eu
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 kubeconfig_path=${KUBECONFIG:-"$repo_dir/.okd-local/qemu/kubeconfig"}
 qemu_state_dir="$repo_dir/.okd-local/qemu"
+
+# The dashboard command uses Docker/Grafana only; it must work even when oc is
+# not installed on the Mac.
+if [ "${1:-}" = "dashboard" ]; then
+  exec /bin/bash "$repo_dir/scripts/local-lab.sh" dashboard
+fi
+
 oc_bin=${OC_BIN:-/opt/homebrew/bin/oc}
 
 if [ ! -x "$oc_bin" ]; then
@@ -13,6 +20,90 @@ fi
 if [ -z "$oc_bin" ] || [ ! -x "$oc_bin" ]; then
   echo "oc was not found. Install it with: brew install openshift-cli" >&2
   exit 127
+fi
+
+case "${1:-}" in
+  monitoring|lab|doctor|disk-usage|logs|console|backup|cleanup)
+    exec /bin/bash "$repo_dir/scripts/local-lab.sh" "$@"
+    ;;
+  restart)
+    if [ -n "${KUBECONFIG:-}" ]; then
+      echo "Unset KUBECONFIG before restarting the local OKD VM" >&2
+      exit 1
+    fi
+    "$repo_dir/okd" stop
+    exec "$repo_dir/okd" start
+    ;;
+esac
+
+local_ssh() {
+  ssh_bin=$(command -v ssh || true)
+  if [ -z "$ssh_bin" ] || [ ! -x "$ssh_bin" ]; then
+    echo "ssh was not found on PATH" >&2
+    return 127
+  fi
+  if [ ! -r "$repo_dir/.okd-local/id_ed25519" ] || [ ! -r "$qemu_state_dir/known_hosts" ]; then
+    echo "Local OKD SSH key or known_hosts file is missing" >&2
+    return 1
+  fi
+  "$ssh_bin" -p 2222 \
+    -i "$repo_dir/.okd-local/id_ed25519" \
+    -o BatchMode=yes \
+    -o ConnectTimeout=5 \
+    -o StrictHostKeyChecking=yes \
+    -o "UserKnownHostsFile=$qemu_state_dir/known_hosts" \
+    core@127.0.0.1 "$@"
+}
+
+if [ "${1:-}" = "start" ]; then
+  if [ -n "${KUBECONFIG:-}" ]; then
+    echo "Unset KUBECONFIG before starting the local OKD VM" >&2
+    exit 1
+  fi
+  exec /bin/bash "$qemu_state_dir/start-vm.sh"
+fi
+
+if [ "${1:-}" = "stop" ]; then
+  if [ -n "${KUBECONFIG:-}" ]; then
+    echo "Unset KUBECONFIG before stopping the local OKD VM" >&2
+    exit 1
+  fi
+  pid_file="$qemu_state_dir/qemu.pid"
+  if [ ! -s "$pid_file" ]; then
+    printf 'Local OKD VM is already stopped\n'
+    exit 0
+  fi
+  vm_pid=$(cat "$pid_file")
+  vm_process=$(ps -p "$vm_pid" -o comm= 2>/dev/null || true)
+  case "$vm_process" in
+    *qemu-system-x86_64*) ;;
+    *)
+      printf 'Local OKD VM is not running (stale PID file)\n'
+      exit 0
+      ;;
+  esac
+  if ! local_ssh true >/dev/null 2>&1; then
+    echo "Cannot reach the VM over SSH; left QEMU running" >&2
+    exit 1
+  fi
+  local_ssh sudo systemctl poweroff >/dev/null 2>&1 || true
+  waited=0
+  while [ "$waited" -lt 180 ]; do
+    vm_process=$(ps -p "$vm_pid" -o comm= 2>/dev/null || true)
+    case "$vm_process" in
+      *qemu-system-x86_64*)
+        sleep 1
+        waited=$((waited + 1))
+        ;;
+      *)
+        rm -f "$pid_file"
+        printf 'Local OKD VM stopped cleanly\n'
+        exit 0
+        ;;
+    esac
+  done
+  printf 'VM did not exit within 180 seconds; left QEMU running. Do not kill it.\n' >&2
+  exit 1
 fi
 
 if [ "${1:-}" = "status" ]; then
@@ -50,9 +141,15 @@ if [ "${1:-}" = "status" ]; then
       printf 'Host: %s, %s GiB RAM\n' "$(uname -m)" "$host_memory_gib"
     fi
   fi
-  printf 'Project local VM template: AMD64 emulation, 4 vCPU, 12 GiB RAM\n'
+  printf 'Project local VM template: AMD64 emulation, 6 vCPU, 16 GiB RAM\n'
   printf 'OKD 5 single-node minimum: 4 vCPU, 16 GiB RAM, 120 GB storage\n'
   exit 0
+fi
+
+if [ "${1:-}" = "ssh" ]; then
+  shift
+  local_ssh "$@"
+  exit $?
 fi
 
 if [ ! -r "$kubeconfig_path" ]; then

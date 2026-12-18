@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="470" viewBox="0 0 1200 470">
+  <rect width="1200" height="470" rx="28" fill="#f3f6fb"/>
+  <text x="54" y="66" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#56708a" letter-spacing="1.4">LOCAL OBSERVABILITY FLOW</text>
+  <text x="54" y="108" font-family="Arial, sans-serif" font-size="29" font-weight="700" fill="#17324d">แอปเดียวกัน ส่ง Metrics และ Logs ไปคนละทาง</text>
+  <g font-family="Arial, sans-serif">
+    <rect x="56" y="164" width="286" height="184" rx="18" fill="#fff" stroke="#cbd9e6" stroke-width="2"/>
+    <text x="84" y="202" font-size="17" font-weight="700" fill="#244765">แอปตัวอย่างบน Kind</text>
+    <text x="84" y="244" font-size="16" fill="#526c82">development</text>
+    <text x="84" y="272" font-size="16" fill="#526c82">staging</text>
+    <text x="84" y="318" font-size="14" fill="#71849a">frontend · checkout-api · order-api</text>
+
+    <rect x="456" y="134" width="270" height="114" rx="18" fill="#e7f2fb" stroke="#a9c9e3" stroke-width="2"/>
+    <text x="484" y="174" font-size="17" font-weight="700" fill="#1e618f">Metrics endpoint</text>
+    <text x="484" y="210" font-size="15" fill="#496a84">HTTP · 5xx · latency · Pod</text>
+    <rect x="456" y="270" width="270" height="114" rx="18" fill="#f1edff" stroke="#c5b8ee" stroke-width="2"/>
+    <text x="484" y="310" font-size="17" font-weight="700" fill="#5b4eaa">Container logs</text>
+    <text x="484" y="346" font-size="15" fill="#625c82">ข้อความ · status · duration</text>
+
+    <rect x="834" y="134" width="310" height="114" rx="18" fill="#fff" stroke="#6e9dbd" stroke-width="2"/>
+    <text x="862" y="174" font-size="19" font-weight="700" fill="#286b9e">Prometheus</text>
+    <text x="862" y="210" font-size="15" fill="#496a84">เก็บและค้น Metrics (PromQL)</text>
+    <rect x="834" y="270" width="310" height="114" rx="18" fill="#fff" stroke="#a99ce0" stroke-width="2"/>
+    <text x="862" y="310" font-size="19" font-weight="700" fill="#6055bd">OpenObserve</text>
+    <text x="862" y="346" font-size="15" fill="#625c82">เก็บและค้น Logs</text>
+  </g>
+  <g fill="none" stroke-width="4">
+    <path d="M342 220 H425 Q445 220 456 196" stroke="#4c8fbd"/>
+    <path d="M342 291 H425 Q445 291 456 327" stroke="#7a6cc5"/>
+    <path d="M726 191 H834" stroke="#4c8fbd"/>
+    <path d="M726 327 H834" stroke="#7a6cc5"/>
+    <path d="M963 248 V269" stroke="#a3b5c6" stroke-dasharray="5 7"/>
+  </g>
+  <text x="56" y="426" font-family="Arial, sans-serif" font-size="15" fill="#63758a">Grafana และ Perses ใช้ Prometheus เป็นแหล่ง Metrics · OpenObserve ใช้ค้น log ของแอป</text>
+</svg>

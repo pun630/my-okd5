@@ -7,10 +7,16 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=5d
+      - --storage.tsdb.retention.size=2GB
+      - --web.enable-lifecycle
     ports:
       - "127.0.0.1:9090:9090"
+    mem_limit: 512m
+    cpus: 0.50
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
 
   grafana:
@@ -20,8 +26,19 @@ services:
     restart: unless-stopped
     depends_on:
       - prometheus
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_NAME: "Main Org."
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
     ports:
       - "127.0.0.1:3300:3000"
+    mem_limit: 384m
+    cpus: 0.50
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
@@ -35,6 +52,8 @@ services:
       - prometheus
     ports:
       - "127.0.0.1:3380:8080"
+    mem_limit: 512m
+    cpus: 0.50
     volumes:
       - perses_data:/perses
       - ./perses/config.yaml:/etc/perses/config.yaml:ro
@@ -50,8 +69,12 @@ services:
       ZO_DATA_DIR: /data
       ZO_TELEMETRY: "false"
       ZO_MEMORY_CACHE_DATAFUSION_MAX_SIZE: "256"
+      ZO_COMPACT_DATA_RETENTION_DAYS: "7"
+      ZO_COMPACT_FAST_MODE: "false"
     ports:
       - "127.0.0.1:5080:5080"
+    mem_limit: 1024m
+    cpus: 1.00
     volumes:
       - openobserve_data:/data
 
@@ -62,6 +85,8 @@ services:
     volumes:
       - ./observability/Caddyfile:/etc/caddy/Caddyfile:ro
       - probe_logs:/var/log/lab
+    mem_limit: 64m
+    cpus: 0.10
 
   blackbox:
     image: prom/blackbox-exporter:v0.28.0
@@ -69,6 +94,8 @@ services:
     restart: unless-stopped
     volumes:
       - ./prometheus/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    mem_limit: 64m
+    cpus: 0.10
 
   fluent-bit:
     image: fluent/fluent-bit:5.2.1-arm64
@@ -82,6 +109,8 @@ services:
       - ./observability/fluent-bit.conf:/fluent-bit/etc/lab.conf:ro
       - probe_logs:/var/log/lab:ro
       - fluent_bit_data:/var/lib/fluent-bit
+    mem_limit: 128m
+    cpus: 0.15
 
 volumes:
   grafana_data:

@@ -2,6 +2,9 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+rule_files:
+  - /etc/prometheus/alerts.yml
+
 scrape_configs:
   - job_name: prometheus
     static_configs:
@@ -42,3 +45,69 @@ scrape_configs:
     metrics_path: /api/v1/metrics/prometheus
     static_configs:
       - targets: ["fluent-bit:2020"]
+
+  - job_name: kind-apps
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["host.docker.internal:30080"]
+        labels: {cluster: kind-local, namespace: development, application: frontend}
+      - targets: ["host.docker.internal:30081"]
+        labels: {cluster: kind-local, namespace: development, application: checkout-api}
+      - targets: ["host.docker.internal:30082"]
+        labels: {cluster: kind-local, namespace: development, application: order-api}
+      - targets: ["host.docker.internal:30083"]
+        labels: {cluster: kind-local, namespace: staging, application: frontend}
+      - targets: ["host.docker.internal:30084"]
+        labels: {cluster: kind-local, namespace: staging, application: checkout-api}
+      - targets: ["host.docker.internal:30085"]
+        labels: {cluster: kind-local, namespace: staging, application: order-api}
+
+  - job_name: kind-kube-state-metrics
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["host.docker.internal:30090"]
+        labels: {cluster: kind-local}
+
+  - job_name: kind-node-exporter
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["host.docker.internal:30091"]
+        labels: {cluster: kind-local, node: kind-control-plane}
+
+  - job_name: kind-coredns
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["host.docker.internal:30092"]
+        labels: {cluster: kind-local}
+
+  - job_name: kind-logs
+    metrics_path: /api/v1/metrics/prometheus
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["host.docker.internal:30093"]
+        labels: {cluster: kind-local}
+
+  - job_name: kind-http
+    metrics_path: /probe
+    params:
+      module: [http_ready]
+    static_configs:
+      - targets: ["http://host.docker.internal:30080/healthz"]
+        labels: {cluster: kind-local, namespace: development, application: frontend}
+      - targets: ["http://host.docker.internal:30081/healthz"]
+        labels: {cluster: kind-local, namespace: development, application: checkout-api}
+      - targets: ["http://host.docker.internal:30082/healthz"]
+        labels: {cluster: kind-local, namespace: development, application: order-api}
+      - targets: ["http://host.docker.internal:30083/healthz"]
+        labels: {cluster: kind-local, namespace: staging, application: frontend}
+      - targets: ["http://host.docker.internal:30084/healthz"]
+        labels: {cluster: kind-local, namespace: staging, application: checkout-api}
+      - targets: ["http://host.docker.internal:30085/healthz"]
+        labels: {cluster: kind-local, namespace: staging, application: order-api}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [application]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115

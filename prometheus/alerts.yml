@@ -1,0 +1,42 @@
+groups:
+  - name: local-application-alerts
+    rules:
+      - alert: LabApplicationHigh5xx
+        expr: |
+          100 * sum by (namespace, application) (rate(http_server_requests_total{job="kind-apps",status=~"5.."}[5m]))
+          / clamp_min(sum by (namespace, application) (rate(http_server_requests_total{job="kind-apps"}[5m])), 1e-9) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }} มี HTTP 5xx สูง"
+          description: "Namespace {{ $labels.namespace }} มีคำขอ 5xx เกิน 5% ต่อเนื่อง 2 นาที"
+
+      - alert: LabApplicationHighP95Latency
+        expr: |
+          1000 * histogram_quantile(0.95, sum by (le, namespace, application) (rate(http_server_request_duration_seconds_bucket{job="kind-apps"}[5m]))) > 500
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }} ตอบช้า"
+          description: "P95 ใน Namespace {{ $labels.namespace }} เกิน 500 ms ต่อเนื่อง 2 นาที"
+
+      - alert: LabDeploymentUnavailable
+        expr: |
+          kube_deployment_spec_replicas{job="kind-kube-state-metrics", namespace=~"development|staging"} > kube_deployment_status_replicas_ready{job="kind-kube-state-metrics", namespace=~"development|staging"}
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Deployment {{ $labels.deployment }} มี Pod พร้อมไม่ครบ"
+          description: "ตรวจดู Pod status และ events ใน Namespace {{ $labels.namespace }}"
+
+      - alert: LabMonitoringTargetDown
+        expr: up{job=~"kind-apps|kind-kube-state-metrics|kind-node-exporter|kind-coredns|kind-logs"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus อ่าน Target {{ $labels.job }} ไม่ได้"
+          description: "ตรวจ NodePort และสถานะ Collector ของ Target {{ $labels.instance }}"

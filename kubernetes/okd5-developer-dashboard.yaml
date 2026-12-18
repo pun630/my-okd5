@@ -1,0 +1,151 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: okd5-developer-overview
+  namespace: openshift-config-managed
+  labels:
+    console.openshift.io/dashboard: "true"
+    console.openshift.io/odc-dashboard: "true"
+data:
+  dashboard.json: |
+    {
+      "title": "OKD 5 · Developer Overview (Local Lab)",
+      "tags": ["okd5", "developer", "local-lab"],
+      "templating": {
+        "list": [
+          {
+            "name": "namespace",
+            "type": "query",
+            "query": "label_values(kube_deployment_status_replicas_ready{job=\"kind-kube-state-metrics\",namespace=~\"development|staging\"}, namespace)",
+            "hide": 0,
+            "includeAll": true,
+            "options": [{"selected": true, "value": "ALL_OPTION_KEY"}]
+          }
+        ]
+      },
+      "rows": [
+        {
+          "title": "สถานะแอปสำหรับทีม Dev",
+          "showTitle": true,
+          "panels": [
+            {
+              "id": "requests-total",
+              "title": "อัตราคำขอรวม",
+              "type": "singlestat",
+              "span": 3,
+              "targets": [{"refId": "A", "expr": "sum(rate(http_server_requests_total{job=\"kind-apps\",namespace=~\"$namespace\"}[5m]))"}],
+              "yaxes": [{"format": "short"}],
+              "format": "short",
+              "decimals": 2,
+              "postfix": " req/s",
+              "stack": false
+            },
+            {
+              "id": "http-5xx-rate",
+              "title": "สัดส่วนคำตอบ HTTP 5xx",
+              "type": "singlestat",
+              "span": 3,
+              "targets": [{"refId": "A", "expr": "(sum(rate(http_server_requests_total{job=\"kind-apps\",status=~\"5..\",namespace=~\"$namespace\"}[5m])) / clamp_min(sum(rate(http_server_requests_total{job=\"kind-apps\",namespace=~\"$namespace\"}[5m])), 0.000001)) or (0 * sum(rate(http_server_requests_total{job=\"kind-apps\",namespace=~\"$namespace\"}[5m])))"}],
+              "yaxes": [{"format": "percentunit"}],
+              "format": "percentunit",
+              "decimals": 2,
+              "stack": false
+            },
+            {
+              "id": "http-p95",
+              "title": "เวลาตอบกลับ P95",
+              "type": "singlestat",
+              "span": 3,
+              "targets": [{"refId": "A", "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"kind-apps\",namespace=~\"$namespace\"}[5m])))"}],
+              "yaxes": [{"format": "ms"}],
+              "format": "ms",
+              "decimals": 1,
+              "stack": false
+            },
+            {
+              "id": "ready-replicas",
+              "title": "Ready replicas",
+              "type": "singlestat",
+              "span": 3,
+              "targets": [{"refId": "A", "expr": "sum(kube_deployment_status_replicas_ready{job=\"kind-kube-state-metrics\",namespace=~\"$namespace\"})"}],
+              "yaxes": [{"format": "short"}],
+              "format": "short",
+              "decimals": 0,
+              "stack": false
+            }
+          ]
+        },
+        {
+          "title": "สุขภาพและประสิทธิภาพรายแอป",
+          "showTitle": true,
+          "panels": [
+            {
+              "id": "request-rate-by-app",
+              "title": "คำขอต่อวินาที แยกตามแอป",
+              "type": "graph",
+              "span": 6,
+              "targets": [{"refId": "A", "expr": "sum by (namespace, application) (rate(http_server_requests_total{job=\"kind-apps\",namespace=~\"$namespace\"}[5m]))", "legendFormat": "{{namespace}} / {{application}}"}],
+              "yaxes": [{"format": "short"}],
+              "legend": {"show": true},
+              "stack": false
+            },
+            {
+              "id": "http-5xx-by-app",
+              "title": "อัตราคำตอบ HTTP 5xx",
+              "type": "graph",
+              "span": 6,
+              "targets": [{"refId": "A", "expr": "sum by (namespace, application) (rate(http_server_requests_total{job=\"kind-apps\",status=~\"5..\",namespace=~\"$namespace\"}[5m])) or (0 * sum by (namespace, application) (rate(http_server_requests_total{job=\"kind-apps\",namespace=~\"$namespace\"}[5m])))", "legendFormat": "{{namespace}} / {{application}}"}],
+              "yaxes": [{"format": "short"}],
+              "legend": {"show": true},
+              "stack": false
+            },
+            {
+              "id": "p95-by-app",
+              "title": "P95 latency แยกตามแอป (ms)",
+              "type": "graph",
+              "span": 6,
+              "targets": [{"refId": "A", "expr": "1000 * histogram_quantile(0.95, sum by (le, namespace, application) (rate(http_server_request_duration_seconds_bucket{job=\"kind-apps\",namespace=~\"$namespace\"}[5m])))", "legendFormat": "{{namespace}} / {{application}}"}],
+              "yaxes": [{"format": "ms"}],
+              "legend": {"show": true},
+              "stack": false
+            },
+            {
+              "id": "ready-replicas-by-deployment",
+              "title": "Replicas พร้อมใช้งานแยกตาม Deployment",
+              "type": "graph",
+              "span": 6,
+              "targets": [{"refId": "A", "expr": "sum by (namespace, deployment) (kube_deployment_status_replicas_ready{job=\"kind-kube-state-metrics\",namespace=~\"$namespace\"})", "legendFormat": "{{namespace}} / {{deployment}}"}],
+              "yaxes": [{"format": "short"}],
+              "legend": {"show": true},
+              "stack": false
+            }
+          ]
+        },
+        {
+          "title": "ทรัพยากรแอป",
+          "showTitle": true,
+          "panels": [
+            {
+              "id": "cpu-by-app",
+              "title": "CPU ที่แอปใช้ (cores)",
+              "type": "graph",
+              "span": 6,
+              "targets": [{"refId": "A", "expr": "sum by (namespace, application) (rate(lab_app_container_cpu_usage_seconds_total{job=\"kind-apps\",namespace=~\"$namespace\"}[5m]))", "legendFormat": "{{namespace}} / {{application}}"}],
+              "yaxes": [{"format": "short"}],
+              "legend": {"show": true},
+              "stack": false
+            },
+            {
+              "id": "memory-by-app",
+              "title": "หน่วยความจำแอป (MiB)",
+              "type": "graph",
+              "span": 6,
+              "targets": [{"refId": "A", "expr": "sum by (namespace, application) (lab_app_container_memory_bytes{job=\"kind-apps\",namespace=~\"$namespace\"}) / 1048576", "legendFormat": "{{namespace}} / {{application}}"}],
+              "yaxes": [{"format": "short"}],
+              "legend": {"show": true},
+              "stack": false
+            }
+          ]
+        }
+      ]
+    }

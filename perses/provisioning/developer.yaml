@@ -1,0 +1,198 @@
+kind: Dashboard
+metadata:
+  name: developer-operations
+  project: okd5-lab
+spec:
+  display:
+    name: Developer · Application Health
+    description: Metrics จริงจากแอป frontend, checkout-api และ order-api ใน Kind ทั้ง development และ staging
+  duration: 30m
+  refreshInterval: 30s
+  panels:
+    request-rate:
+      kind: Panel
+      spec:
+        display:
+          name: คำขอต่อวินาที · แยกแอปและ Namespace
+          description: คำขอ HTTP ที่ traffic generator ส่งถึงแอปตัวอย่าง
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'sum by(namespace,application) (rate(http_server_requests_total{job="kind-apps"}[5m]))'
+                  seriesNameFormat: '{{namespace}} / {{application}}'
+    errors:
+      kind: Panel
+      spec:
+        display:
+          name: อัตรา HTTP 5xx (%)
+          description: เปอร์เซ็นต์คำขอ 5xx ในช่วง 5 นาทีล่าสุด
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: '100 * sum by(namespace,application) (rate(http_server_requests_total{job="kind-apps",status=~"5.."}[5m])) / clamp_min(sum by(namespace,application) (rate(http_server_requests_total{job="kind-apps"}[5m])), 1e-9)'
+                  seriesNameFormat: '{{namespace}} / {{application}}'
+    latency:
+      kind: Panel
+      spec:
+        display:
+          name: P95 · เวลาตอบของแอป (ms)
+          description: histogram_quantile จาก latency histogram ที่แอปสร้างจริง
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: '1000 * histogram_quantile(0.95, sum by(le,namespace,application) (rate(http_server_request_duration_seconds_bucket{job="kind-apps"}[5m])))'
+                  seriesNameFormat: '{{namespace}} / {{application}}'
+    deployment-ready:
+      kind: Panel
+      spec:
+        display:
+          name: Ready Replicas · พร้อม / ต้องการ
+          description: เทียบจำนวน Pod ที่พร้อมกับจำนวน replicas ที่ตั้งใน Deployment
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'kube_deployment_status_replicas_ready{job="kind-kube-state-metrics",namespace=~"development|staging"}'
+                  seriesNameFormat: '{{namespace}} / {{deployment}} · Ready'
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'kube_deployment_spec_replicas{job="kind-kube-state-metrics",namespace=~"development|staging"}'
+                  seriesNameFormat: '{{namespace}} / {{deployment}} · Desired'
+    restarts:
+      kind: Panel
+      spec:
+        display:
+          name: Pod Restart ใน 1 ชั่วโมง
+          description: จำนวน restart ที่เพิ่มขึ้นของ Pod ใน Namespace ตัวอย่าง
+        plugin:
+          kind: StatChart
+          spec:
+            calculation: last-number
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'sum by(namespace,pod) (increase(kube_pod_container_status_restarts_total{job="kind-kube-state-metrics",namespace=~"development|staging"}[1h]))'
+                  seriesNameFormat: '{{namespace}} / {{pod}}'
+    app-memory:
+      kind: Panel
+      spec:
+        display:
+          name: Memory ของแต่ละ Application (MiB)
+          description: อ่าน memory.current จาก cgroup ของ container แอปโดยตรง
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'lab_app_container_memory_bytes{job="kind-apps"} / 1048576'
+                  seriesNameFormat: '{{namespace}} / {{application}}'
+    app-cpu:
+      kind: Panel
+      spec:
+        display:
+          name: CPU ของแต่ละ Application (mCPU)
+          description: อัตราการใช้ CPU จาก cpu.stat ใน cgroup ของ container แอป
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: '1000 * rate(lab_app_container_cpu_usage_seconds_total{job="kind-apps"}[5m])'
+                  seriesNameFormat: '{{namespace}} / {{application}}'
+    node-cpu:
+      kind: Panel
+      spec:
+        display:
+          name: CPU ของ Kind Node (%)
+          description: Node ของ Kind เป็น Linux container สำหรับคลัสเตอร์ทดลอง ไม่ใช่ CPU ทั้ง macOS
+        plugin:
+          kind: TimeSeriesChart
+          spec: {}
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: '100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job="kind-node-exporter",mode="idle"}[5m])))'
+                  seriesNameFormat: '{{instance}}'
+    logs:
+      kind: Panel
+      spec:
+        display:
+          name: Log ที่ Fluent Bit ส่งสำเร็จใน 5 นาที
+          description: จำนวน records ที่ Fluent Bit ส่งไปยัง OpenObserve
+        plugin:
+          kind: StatChart
+          spec:
+            calculation: last-number
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'sum(increase(fluentbit_output_proc_records_total{job="kind-logs"}[5m]))'
+                  seriesNameFormat: records
+  layouts:
+    - kind: Grid
+      spec:
+        display:
+          title: Dev · แอปและผลกระทบต่อผู้ใช้
+        items:
+          - {x: 0, y: 0, width: 12, height: 7, content: {$ref: '#/spec/panels/request-rate'}}
+          - {x: 12, y: 0, width: 12, height: 7, content: {$ref: '#/spec/panels/errors'}}
+          - {x: 0, y: 7, width: 24, height: 7, content: {$ref: '#/spec/panels/latency'}}
+          - {x: 0, y: 14, width: 24, height: 7, content: {$ref: '#/spec/panels/deployment-ready'}}
+          - {x: 0, y: 21, width: 12, height: 6, content: {$ref: '#/spec/panels/restarts'}}
+    - kind: Grid
+      spec:
+        display:
+          title: Infra · ทรัพยากรของแอปและ Kind Node
+        items:
+          - {x: 0, y: 0, width: 12, height: 7, content: {$ref: '#/spec/panels/app-cpu'}}
+          - {x: 12, y: 0, width: 12, height: 7, content: {$ref: '#/spec/panels/app-memory'}}
+          - {x: 0, y: 7, width: 24, height: 7, content: {$ref: '#/spec/panels/node-cpu'}}
+    - kind: Grid
+      spec:
+        display:
+          title: Observability · การส่ง Log
+        items:
+          - {x: 0, y: 0, width: 12, height: 6, content: {$ref: '#/spec/panels/logs'}}

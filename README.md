@@ -1,79 +1,85 @@
-# OKD 5 · Observability Lab
+# Local Kubernetes Observability Lab
 
-ชุดนี้รัน Grafana, Perses, Prometheus และ OpenObserve บน Docker Desktop ของ Mac โดยใช้การตรวจ HTTP และ Log ที่เกิดในเครื่อง
+> **สถานะ:** Grafana, Prometheus, Perses และ OpenObserve รันบน Docker Desktop ได้ในเครื่องนี้ ส่วน Kubernetes สำหรับแอปตัวอย่างใช้ **Kind บน ARM64** เพื่อให้เหมาะกับ Apple M4 โปรเจกต์นี้ไม่ได้เรียก Kind ว่า OKD
 
-## เปิดใช้งาน
+## เปิด Lab
 
-เปิด Docker Desktop แล้วรัน `docker compose up -d` จากโฟลเดอร์นี้ หากยังไม่มีไฟล์ `.env.openobserve` ให้คัดลอกจาก `.env.openobserve.example` และตั้งรหัสผ่านเฉพาะของตัวเองก่อนเปิดครั้งแรก รหัสผ่านต้องมีตัวพิมพ์เล็ก ตัวพิมพ์ใหญ่ ตัวเลข และอักขระพิเศษ
+เปิด Docker Desktop แล้วรันจากโฟลเดอร์โปรเจกต์:
 
-| เครื่องมือ | เปิดจาก Mac | ใช้งาน |
+~~~sh
+./okd doctor
+./okd lab start
+~~~
+
+คำสั่งเริ่มบริการสังเกตการณ์ สร้างหรือเปิด Kind cluster หนึ่ง node สร้าง image แอปตัวอย่างในเครื่อง และติดตั้งแอป Dev/Staging พร้อม metric และ log collector ถ้าเป็นการติดตั้งครั้งแรก Docker จะดาวน์โหลด image ที่จำเป็น ใช้เวลาตามความเร็วเครือข่าย
+
+| บริการ | ที่อยู่บนเครื่องนี้ | ใช้ดู |
 | --- | --- | --- |
-| Grafana | [Lab · Operations Overview](http://127.0.0.1:3300/d/lab-operations-overview) | ใช้บัญชี Grafana เดิม ดูสถานะ HTTP, 5xx และ P95 ก่อนดู RAM และการเก็บข้อมูล |
-| Perses | [Lab · Operations Overview](http://127.0.0.1:3380/projects/okd5-lab/dashboards/operations-overview) | ใช้ Dashboard จาก Prometheus ตัวเดียวกับ Grafana |
-| OpenObserve | [OpenObserve](http://127.0.0.1:5080/) | ใช้ `ZO_ROOT_USER_EMAIL` และ `ZO_ROOT_USER_PASSWORD` ใน `.env.openobserve` จากนั้นเลือก **Logs → lab_http** |
-| Prometheus | [Prometheus](http://127.0.0.1:9090/) | รัน `probe_success{job="lab-http"}` เพื่อดูผลตรวจแต่ละบริการ ค่า `1` คือผ่าน |
+| Grafana | [Developer · Application Quick View](http://127.0.0.1:3300/d/developer-quick-view) · [Operations Overview](http://127.0.0.1:3300/d/lab-operations-overview) | ดูแบบ Viewer ได้โดยไม่ต้อง Login เฉพาะ localhost; มีตัวกรองและลิงก์ไป Console, Logs, Prometheus และ Perses |
+| Prometheus | [http://127.0.0.1:9090](http://127.0.0.1:9090) | Targets, metrics และ alert rules |
+| Perses | [Developer · Application Health](http://127.0.0.1:3380/projects/okd5-lab/dashboards/developer-operations) | Dashboard สำหรับทีม Dev |
+| OpenObserve | [http://127.0.0.1:5080](http://127.0.0.1:5080) | Log stream okd5_app_logs |
+| OKD 5 Console preview | [http://127.0.0.1:9000](http://127.0.0.1:9000) | Console binary จาก OKD 5 release เชื่อม Kind ด้วยสิทธิ์อ่านอย่างเดียว |
+| แอป Dev | [http://127.0.0.1:30080](http://127.0.0.1:30080) | หน้า Frontend ตัวอย่าง |
+| แอป Staging | [http://127.0.0.1:30083](http://127.0.0.1:30083) | หน้า Frontend ตัวอย่างอีก namespace |
 
-## ขอบเขตของข้อมูลใน Lab
+เปิดหรือหยุด Console preview ด้วย `./console start`, `./console stop` และตรวจสอบด้วย `./console status` โทเค็นของ ServiceAccount มีอายุ 24 ชั่วโมง หาก Console ติดต่อ API ไม่ได้ ให้รัน `./console start` เพื่อออกโทเค็นใหม่ หน้านี้เป็น Console จาก OKD 5 ที่เชื่อมกับ Kind จึงไม่มี OpenShift OAuth, Route, Operator, Topology และ Observe แบบคลัสเตอร์ OKD เต็มรูปแบบ
 
-Lab เรียก health endpoint ของ Grafana, Perses, OpenObserve และ Prometheus ทุก 30 วินาที แล้วบันทึกสถานะ HTTP และเวลาตอบจากแต่ละคำขอ Fluent Bit ส่ง access log ของคำขอไปยังสตรีม `lab_http` ใน OpenObserve เปิดหน้า **Logs** และเลือกระยะเวลา **Past 15 Minutes** เพื่อดูรายการล่าสุด
+Dashboard Grafana เปิดเป็น Viewer แบบอ่านอย่างเดียวโดยไม่ต้อง Login ที่ localhost; ใช้ตัวกรองและกดลิงก์ไปเครื่องมืออื่นได้. หากต้องการแก้ Dashboard ให้ใช้บัญชี admin เดิม. Volume ใหม่ใช้ admin / admin เป็นค่าเริ่มต้นและควรเปลี่ยนรหัสผ่านทันที
 
-หน้า [OKD 5 · Operations Overview](http://127.0.0.1:3300/d/okd5-operations-overview) ใช้ดูแอปและ Node ของคลัสเตอร์ผ่าน OKD Thanos เมื่อเชื่อม datasource แล้ว ส่วนหน้า **Lab · Operations Overview** แสดงเฉพาะบริการที่รันอยู่ใน Docker ของ Mac
+Kind ใช้ kubeconfig แยกของโปรเจกต์ที่ `.okd-local/kind/kubeconfig`; สคริปต์เรียกไฟล์นี้โดยตรงและไม่ใช้ kubeconfig ส่วนตัวของคลัสเตอร์อื่น
 
-ตัวแปร Namespace เป็นตัวกรองการแสดงผลของแถว Dev เท่านั้น ไม่ใช่ขอบเขตความปลอดภัย หากแชร์ Grafana หลายทีม ต้องกำหนดสิทธิ์ที่ Grafana และ datasource/ตัวตนที่ใช้เรียก API ให้ตรงกับผู้ใช้ด้วย
+## ใช้ Dashboard และทดลองเหตุขัดข้อง
 
-## เชื่อมคลัสเตอร์ OKD จริงภายหลัง
+มี namespace development และ staging แต่ละอันมี frontend, checkout-api, order-api และตัวสร้าง traffic เบา ๆ (รอบละประมาณ 10 วินาที) Grafana แสดงสถานะแอป, 5xx, latency P95, Pod/Deployment, CPU/RAM, Node, DNS/network และสถานะ targets ตาม metric ที่เก็บได้จริง
 
-ให้ Grafana ใช้ Prometheus-compatible Query API ของ Thanos Querier จากคลัสเตอร์ พร้อมการยืนยันตัวตนและสิทธิ์อ่าน metrics ที่เหมาะสม สร้าง datasource สำหรับคลัสเตอร์แยกจาก `Prometheus Lab` แล้วเลือก datasource ใหม่นี้บน Dashboard
+ทดลองทำให้ checkout-api ตอบ 500 แล้วคืนค่าปกติ:
 
-### ขั้นตอนเชื่อมกับคลัสเตอร์ที่มีอยู่
+~~~sh
+./okd lab fault development checkout-api 500
+./okd lab fault development checkout-api normal
+~~~
 
-1. เข้าสู่ OKD console แล้วใช้เมนูผู้ใช้มุมขวาบนเลือก **Copy login command** เพื่อเข้าสู่ระบบด้วย `oc` ใน Terminal
-2. ตรวจสอบว่าบัญชีอ่าน metrics ได้ และดึง Thanos route:
+โหมดที่รองรับ: normal, 500, slow, unavailable, dns ใช้เฉพาะแอปตัวอย่างใน Lab นี้
 
-   ```sh
-   oc auth can-i get namespaces
-   oc get route thanos-querier -n openshift-monitoring -o jsonpath='{.spec.host}'
-   ```
+## คำสั่งที่ใช้บ่อย
 
-   บัญชีที่ใช้เรียก Thanos API ต้องมีสิทธิ์ `cluster-monitoring-view` หรือสิทธิ์เทียบเท่า
-3. ใน Grafana ไปที่ **Connections → Add new connection → Prometheus** แล้วสร้าง datasource ใหม่ชื่อ `OKD 5 Thanos` ใส่ URL เป็น `https://<Thanos route host>`
-4. ในส่วน **HTTP headers** เพิ่ม Header `Authorization` และ Value `Bearer <token>` โดยดึง token จาก `oc whoami -t` ใน Terminal ของเครื่อง แล้วใส่ลง Grafana เอง อย่าวาง token ในไฟล์โปรเจกต์หรือแชท
-5. กด **Save & test** แล้วกลับ Dashboard เลือก `OKD 5 Thanos` จากตัวแปร **แหล่งข้อมูล**
+~~~sh
+./okd lab status                 # สถานะ Kind และ workload
+./okd monitoring status          # สถานะบริการ monitoring
+./okd monitoring logs            # log ของชุด monitoring
+./okd dashboard                  # เปิด Developer Quick View ใน Grafana
+./okd backup /path/to/okd5-backup.qcow2  # สำรอง QCOW2 ของ OKD เดิม
+./okd lab restart development frontend
+./okd lab scale development frontend 0
+./okd lab scale development frontend 1
+./okd monitoring stop            # หยุดบริการ monitoring แต่เก็บข้อมูล
+./okd lab stop                   # หยุด monitoring และ Kind node โดยไม่ลบข้อมูล
+./okd lab start                  # เปิดกลับ
+./okd disk-usage                 # ดูพื้นที่โปรเจกต์และ Docker
+./okd cleanup                    # ตรวจไฟล์ชั่วคราว (dry run)
+~~~
 
-ถ้าแผงของแอปยังไม่มีข้อมูล ผู้ดูแลคลัสเตอร์ต้องเปิด User Workload Monitoring และแอปต้องเปิด metrics endpoint พร้อม ServiceMonitor/PodMonitor ที่เก็บ metric ที่ Dashboard ใช้ เช่น `http_server_request_duration_seconds_bucket` ส่วน metric ของแพลตฟอร์มและแอปไม่จำเป็นต้องมาพร้อมกัน
+## ความปลอดภัยและข้อมูล
 
-ควรเก็บหน้า **Observe** ของ OKD ไว้สำหรับตรวจ Metrics, Targets และ Alerting ตามสิทธิ์ของผู้ใช้ แล้วใช้ Grafana dashboard นี้เป็นหน้าเริ่มต้นภาพรวมตามลำดับ Dev → Infra → Network
+- บริการ bind เฉพาะ 127.0.0.1; เป็น Lab สำหรับเครื่องนี้ ไม่ได้เปิดให้เครือข่ายภายนอก
+- รหัส OpenObserve อยู่ใน .env.openobserve และ Kubernetes Secret ใน cluster ไฟล์นี้ถูก ignore โดย Git ห้าม commit หรือส่งรหัสผ่านออกไป
+- Prometheus เก็บไม่เกิน 5 วันหรือ 2 GB; OpenObserve ตั้ง retention 7 วัน; Fluent Bit จำกัด backlog 64 MB
+- ./okd lab stop ไม่ลบ volume, image หรือ VM disk; ห้ามใช้ docker system prune เพื่อแก้ปัญหาพื้นที่ เพราะ Docker ใช้ร่วมกับโปรเจกต์อื่น
 
-## หยุด Lab
+## OKD 5 เดิม
 
-รัน `docker compose stop` เพื่อหยุด containers โดยเก็บข้อมูลไว้ใน volumes แล้วใช้ `docker compose up -d` เพื่อเปิดอีกครั้ง
+VM OKD เดิมและ Recovery Disks ถูกลบออกจากโปรเจกต์ตามคำขอคืนพื้นที่ ไฟล์ kubeconfig และไฟล์ติดตั้งบางส่วนยังอยู่ใน `.okd-local` ส่วน Console preview ปัจจุบันใช้ Kind สำหรับสำรวจหน้าจอและทรัพยากร Kubernetes เท่านั้น
 
-## OKD Single Node บน Mac เครื่องนี้
+Kind Lab เป็นทางเลือกสำหรับเรียนรู้ Kubernetes, Dev/Staging, metrics และ logs ในเครื่อง เป็น Kubernetes จริงสำหรับการทดลอง แต่ **ไม่ใช่ OKD/OpenShift** และไม่มี OpenShift Console, Route, Operator หรือ Thanos ของคลัสเตอร์จริง เก็บหน้า Observe ของ OKD ไว้ใช้เมื่อเชื่อมกับคลัสเตอร์ OKD ที่พร้อมใช้งาน
 
-ตรวจสถานะ VM และ Kubernetes API ด้วยคำสั่งนี้:
+ดูคู่มือเพิ่มเติม:
 
-```sh
-./okd status
-```
-
-ชุดติดตั้งในเครื่องนี้เป็น OKD 5.0.9 แบบ AMD64 ที่จำลอง CPU ผ่าน QEMU เพราะ VM ARM64 ของ VMware Fusion ใช้กับแพ็กเกจคลัสเตอร์ชุดนี้ไม่ได้ ไฟล์ตั้งค่า QEMU ที่เตรียมไว้จัดสรร RAM 12 GiB ซึ่งต่ำกว่าขั้นต่ำของ OKD 5 Single Node ที่ระบุ 4 vCPU, RAM 16 GiB และดิสก์ 120 GB [ข้อกำหนด OKD 5 Single Node](https://docs.okd.io/5.0/installing/installing_sno/install-sno-preparing-to-install-sno.html)
-
-Mac เครื่องนี้มี RAM รวม 16 GiB จึงไม่เหลือทรัพยากรให้ macOS หากแบ่ง RAM ขั้นต่ำทั้งหมดให้ VM และการจำลอง AMD64 ผ่าน QEMU อาจทำงานช้า สำหรับคลัสเตอร์ OKD 5 ที่พร้อมใช้งาน ให้ใช้เครื่องหรือ VM AMD64 ที่จัดสรรทรัพยากรขั้นต่ำให้ Node ได้ครบ แล้วชี้ `KUBECONFIG` ไปยังไฟล์ของคลัสเตอร์:
-
-```sh
-KUBECONFIG=/path/to/kubeconfig ./okd get nodes
-```
-
-เมื่อเชื่อมคลัสเตอร์จริงแล้วจึงตั้งค่า Thanos datasource ให้ Grafana/Perses ตามหัวข้อก่อนหน้า ส่วน Grafana, Prometheus, Perses และ OpenObserve ใน Docker ของ Mac ยังใช้ดูข้อมูล Lab ในเครื่องได้ตามปกติ
-
-ชุดทดลองใน `.okd-local/qemu` มีไฟล์ Ignition, ISO และดิสก์ VM ขนาดขยายตามการใช้งาน 125 GB เตรียมไว้แล้ว แต่ยังไม่ใช่คลัสเตอร์ที่ใช้งานได้จนกว่า `./okd get nodes` จะแสดง Node สถานะ `Ready`
-
-ดูความคืบหน้าของ ISO ใน `.okd-local/qemu/iso-download.log` และ Log บูตของ VM ใน `.okd-local/qemu/console.log` ใน OpenObserve สตรีม `okd_bootstrap` เก็บสถานะจริงของบริการติดตั้งที่อ่านจาก VM
-
-```sh
-./okd get nodes
-./okd get clusterversion
-./okd get co
-```
-
-สคริปต์ `./okd` เรียก `oc` ที่ติดตั้งไว้พร้อม kubeconfig ของ VM โดยไม่ต้องเพิ่ม `oc` ลงใน `PATH` หรือเขียนทับ kubeconfig ส่วนตัว เมื่อ `./okd get nodes` แสดง `Ready` จึงเริ่มสร้าง Thanos datasource ให้ Grafana และ Perses
+- [คู่มือ Observability แบบมีภาพทีละขั้นตอน](docs/usage/README.md)
+- [สถาปัตยกรรม](docs/ARCHITECTURE.md)
+- [ติดตั้งและเริ่มใช้งาน](docs/INSTALLATION.md)
+- [คู่มือผู้ใช้](docs/USER_GUIDE.md)
+- [คู่มือ Monitoring](docs/MONITORING_GUIDE.md)
+- [แก้ปัญหา](docs/TROUBLESHOOTING.md)
+- [การใช้ RAM, CPU และพื้นที่](docs/RESOURCE_USAGE.md)
+- [บันทึกสถานะ OKD เดิม](docs/OKD_STATUS.md)

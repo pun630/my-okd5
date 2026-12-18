@@ -1,0 +1,91 @@
+#!/bin/sh
+set -eu
+
+repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+state_dir="$repo_dir/.okd-local/console"
+kubeconfig="$repo_dir/.okd-local/kind/kubeconfig"
+context=kind-okd5-lab
+image=quay.io/okd/scos-content@sha256:c11bc3c060ac5a3a531103f036edb3c1bd6ec20b3a475228363e8806dfffc601
+plugin_image=quay.io/okd/scos-content@sha256:025d911f8f5faf8b381c31a7318380e3b8083ea6ae8e43ea509251518f0d272c
+container=okd5-console
+plugin_container=okd5-monitoring-plugin
+plugin_id=monitoring-plugin
+kubectl_bin=$(command -v kubectl || true)
+
+fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+require_tools() {
+  [ -n "$kubectl_bin" ] || fail 'kubectl is required.'
+  docker info >/dev/null 2>&1 || fail 'Docker Engine is not ready.'
+  [ -r "$kubeconfig" ] || fail "Kind kubeconfig missing at $kubeconfig"
+}
+
+case "${1:-status}" in
+  start)
+    require_tools
+    kind get clusters 2>/dev/null | grep -Fxq okd5-lab || fail 'Kind cluster okd5-lab is not running.'
+    "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" --request-timeout=8s get nodes -o wide || fail 'Kind API is not ready.'
+    mkdir -p "$state_dir"
+    chmod 700 "$state_dir"
+    "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" apply -f "$state_dir/console-reader.yaml"
+    "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" apply -f "$repo_dir/kubernetes/okd5-developer-dashboard.yaml"
+    if docker container inspect "$plugin_container" >/dev/null 2>&1; then
+      [ "$(docker inspect -f '{{.State.Running}}' "$plugin_container")" = true ] || docker start "$plugin_container" >/dev/null
+    else
+      docker run -d --name "$plugin_container" --platform linux/amd64 --network kind \
+        --restart unless-stopped --memory 192m --cpus 0.5 \
+        --entrypoint /opt/app-root/plugin-backend "$plugin_image" \
+        -static-path /opt/app-root/web/dist -config-path /opt/app-root/config \
+        -port 9443 -features legacy-dashboards,metrics >/dev/null
+    fi
+    token_tmp="$state_dir/token.tmp"
+    "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" -n okd-console create token okd-console-reader --duration=24h > "$token_tmp"
+    chmod 600 "$token_tmp"
+    mv "$token_tmp" "$state_dir/token"
+    docker rm -f "$container" >/dev/null 2>&1 || true
+    docker run -d --name "$container" --platform linux/amd64 --network kind \
+      --publish 127.0.0.1:9000:9000 \
+      --mount "type=bind,src=$state_dir/token,dst=/run/console/token,readonly" \
+      --restart unless-stopped \
+      --entrypoint /bin/sh "$image" -ec \
+      'export BRIDGE_K8S_AUTH_BEARER_TOKEN="$(cat /run/console/token)"; exec /opt/bridge/bin/bridge "$@"' \
+      console-bridge \
+      --public-dir=/opt/bridge/static --listen=http://0.0.0.0:9000 \
+      --base-address=http://127.0.0.1:9000 --user-auth=disabled \
+      --k8s-mode=off-cluster \
+      --k8s-mode-off-cluster-endpoint=https://okd5-lab-control-plane:6443 \
+      --k8s-mode-off-cluster-skip-verify-tls \
+      --k8s-mode-off-cluster-service-account-bearer-token-file=/run/console/token \
+      --k8s-mode-off-cluster-thanos=http://host.docker.internal:9090 \
+      --prometheus-public-url=http://127.0.0.1:9090 \
+      --plugins="$plugin_id=http://$plugin_container:9443" \
+      --plugins-order="$plugin_id" \
+      --i18n-namespaces=plugin__monitoring-plugin \
+      --branding=okd
+    for attempt in $(seq 1 40); do
+      if curl --silent --fail --max-time 2 http://127.0.0.1:9000/ >/dev/null; then
+        printf 'OKD 5 Console is ready at http://127.0.0.1:9000\n'
+        exit 0
+      fi
+      sleep 2
+    done
+    docker logs --tail 60 "$container" >&2
+    fail 'Console did not become ready. Inspect with ./console status.'
+    ;;
+  stop)
+    if docker container inspect "$container" >/dev/null 2>&1; then
+      docker stop --time 15 "$container" >/dev/null
+      printf 'OKD 5 Console stopped. Token and Kind data were retained.\n'
+    else
+      printf 'OKD 5 Console is already stopped.\n'
+    fi
+    ;;
+  status)
+    if docker container inspect "$container" >/dev/null 2>&1 && [ "$(docker inspect -f '{{.State.Running}}' "$container")" = true ]; then
+      docker inspect -f 'Container: {{.Name}} ({{.State.Status}}), {{.Platform}}' "$container"
+      curl --silent --show-error --max-time 4 -o /dev/null -w 'HTTP status: %{http_code}\n' http://127.0.0.1:9000/ || true
+    else
+      printf 'OKD 5 Console is stopped.\n'
+    fi
+    ;;
+  *) fail 'Usage: ./console {start|stop|status}' ;;
+esac

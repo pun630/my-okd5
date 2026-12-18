@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560">
+  <rect width="1200" height="560" rx="28" fill="#f3f6fb"/>
+  <text x="54" y="67" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#56708a" letter-spacing="1.4">OKD5 PROJECT · LOCAL LAB STATUS</text>
+  <text x="54" y="112" font-family="Arial, sans-serif" font-size="31" font-weight="700" fill="#17324d">สถานะตรวจจากเครื่องจริง · 17 ธันวาคม 2569</text>
+  <text x="54" y="147" font-family="Arial, sans-serif" font-size="17" fill="#63758a">สรุปจากคำสั่ง ./okd status และ ./okd lab status</text>
+  <g font-family="Arial, sans-serif">
+    <rect x="54" y="183" width="528" height="132" rx="18" fill="#fff" stroke="#e2a6a6" stroke-width="2"/>
+    <circle cx="90" cy="224" r="10" fill="#d55353"/>
+    <text x="116" y="232" font-size="16" font-weight="700" fill="#835454">OKD VM เดิม (QEMU)</text>
+    <text x="84" y="273" font-size="25" font-weight="700" fill="#b43838">STOPPED</text>
+    <text x="249" y="273" font-size="16" fill="#62758a">Kubernetes API ยังไม่ตอบสนอง</text>
+
+    <rect x="618" y="183" width="528" height="132" rx="18" fill="#fff" stroke="#78c5a1" stroke-width="2"/>
+    <circle cx="654" cy="224" r="10" fill="#21936d"/>
+    <text x="680" y="232" font-size="16" font-weight="700" fill="#487c68">Kubernetes Lab (Kind / ARM64)</text>
+    <text x="648" y="273" font-size="25" font-weight="700" fill="#16805d">READY</text>
+    <text x="781" y="273" font-size="16" fill="#62758a">1 node · okd5-lab-control-plane</text>
+
+    <rect x="54" y="337" width="336" height="118" rx="18" fill="#fff" stroke="#dbe4ed" stroke-width="2"/>
+    <text x="82" y="376" font-size="16" font-weight="700" fill="#466077">แอป Dev + Staging</text>
+    <text x="82" y="419" font-size="26" font-weight="700" fill="#16805d">8 / 8 Running</text>
+
+    <rect x="432" y="337" width="336" height="118" rx="18" fill="#fff" stroke="#dbe4ed" stroke-width="2"/>
+    <text x="460" y="376" font-size="16" font-weight="700" fill="#466077">Dashboard และข้อมูลวัดผล</text>
+    <text x="460" y="414" font-size="18" font-weight="700" fill="#286b9e">Prometheus · Grafana · Perses</text>
+    <text x="460" y="438" font-size="15" fill="#63758a">Targets แอป 6 / 6 UP</text>
+
+    <rect x="810" y="337" width="336" height="118" rx="18" fill="#fff" stroke="#dbe4ed" stroke-width="2"/>
+    <text x="838" y="376" font-size="16" font-weight="700" fill="#466077">บันทึกเหตุการณ์</text>
+    <text x="838" y="414" font-size="21" font-weight="700" fill="#6055bd">OpenObserve</text>
+    <text x="838" y="438" font-size="15" fill="#63758a">stream: okd5_app_logs</text>
+  </g>
+  <rect x="54" y="482" width="1092" height="48" rx="12" fill="#e6eef6"/>
+  <text x="76" y="512" font-family="Arial, sans-serif" font-size="16" fill="#38546d">สำคัญ: กราฟและ log ใน Lab นี้มาจากแอปตัวอย่างบน Kind ไม่ใช่ข้อมูลจาก OKD จริง</text>
+</svg>

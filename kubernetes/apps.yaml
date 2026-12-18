@@ -1,0 +1,373 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: development
+  labels:
+    app.kubernetes.io/part-of: okd5-local-lab
+    lab-environment: development
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging
+  labels:
+    app.kubernetes.io/part-of: okd5-local-lab
+    lab-environment: staging
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: development
+  labels: &appLabels
+    app.kubernetes.io/name: frontend
+    app.kubernetes.io/part-of: okd5-local-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: *appLabels
+  template:
+    metadata:
+      labels: *appLabels
+    spec:
+      containers:
+        - name: app
+          image: okd5-demo:dev
+          imagePullPolicy: Never
+          env:
+            - {name: APP_NAME, value: frontend}
+            - {name: APP_NAMESPACE, value: development}
+            - {name: BACKEND_URL, value: "http://checkout-api:8000"}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: development
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: frontend
+    app.kubernetes.io/part-of: okd5-local-lab
+  ports:
+    - {name: http, port: 8000, targetPort: http, nodePort: 30080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-api
+  namespace: development
+  labels: &checkoutLabels
+    app.kubernetes.io/name: checkout-api
+    app.kubernetes.io/part-of: okd5-local-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: *checkoutLabels
+  template:
+    metadata:
+      labels: *checkoutLabels
+    spec:
+      containers:
+        - name: app
+          image: okd5-demo:dev
+          imagePullPolicy: Never
+          env:
+            - {name: APP_NAME, value: checkout-api}
+            - {name: APP_NAMESPACE, value: development}
+            - {name: BACKEND_URL, value: "http://order-api:8000"}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-api
+  namespace: development
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: checkout-api
+    app.kubernetes.io/part-of: okd5-local-lab
+  ports:
+    - {name: http, port: 8000, targetPort: http, nodePort: 30081}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-api
+  namespace: development
+  labels: &orderLabels
+    app.kubernetes.io/name: order-api
+    app.kubernetes.io/part-of: okd5-local-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: *orderLabels
+  template:
+    metadata:
+      labels: *orderLabels
+    spec:
+      containers:
+        - name: app
+          image: okd5-demo:dev
+          imagePullPolicy: Never
+          env:
+            - {name: APP_NAME, value: order-api}
+            - {name: APP_NAMESPACE, value: development}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-api
+  namespace: development
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: order-api
+    app.kubernetes.io/part-of: okd5-local-lab
+  ports:
+    - {name: http, port: 8000, targetPort: http, nodePort: 30082}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: staging
+  labels: &stageFrontendLabels
+    app.kubernetes.io/name: frontend
+    app.kubernetes.io/part-of: okd5-local-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: *stageFrontendLabels
+  template:
+    metadata:
+      labels: *stageFrontendLabels
+    spec:
+      containers:
+        - name: app
+          image: okd5-demo:dev
+          imagePullPolicy: Never
+          env:
+            - {name: APP_NAME, value: frontend}
+            - {name: APP_NAMESPACE, value: staging}
+            - {name: BACKEND_URL, value: "http://checkout-api:8000"}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: staging
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: frontend
+    app.kubernetes.io/part-of: okd5-local-lab
+  ports:
+    - {name: http, port: 8000, targetPort: http, nodePort: 30083}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-api
+  namespace: staging
+  labels: &stageCheckoutLabels
+    app.kubernetes.io/name: checkout-api
+    app.kubernetes.io/part-of: okd5-local-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: *stageCheckoutLabels
+  template:
+    metadata:
+      labels: *stageCheckoutLabels
+    spec:
+      containers:
+        - name: app
+          image: okd5-demo:dev
+          imagePullPolicy: Never
+          env:
+            - {name: APP_NAME, value: checkout-api}
+            - {name: APP_NAMESPACE, value: staging}
+            - {name: BACKEND_URL, value: "http://order-api:8000"}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-api
+  namespace: staging
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: checkout-api
+    app.kubernetes.io/part-of: okd5-local-lab
+  ports:
+    - {name: http, port: 8000, targetPort: http, nodePort: 30084}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-api
+  namespace: staging
+  labels: &stageOrderLabels
+    app.kubernetes.io/name: order-api
+    app.kubernetes.io/part-of: okd5-local-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: *stageOrderLabels
+  template:
+    metadata:
+      labels: *stageOrderLabels
+    spec:
+      containers:
+        - name: app
+          image: okd5-demo:dev
+          imagePullPolicy: Never
+          env:
+            - {name: APP_NAME, value: order-api}
+            - {name: APP_NAMESPACE, value: staging}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-api
+  namespace: staging
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: order-api
+    app.kubernetes.io/part-of: okd5-local-lab
+  ports:
+    - {name: http, port: 8000, targetPort: http, nodePort: 30085}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic-generator
+  namespace: development
+  labels:
+    app.kubernetes.io/name: traffic-generator
+    app.kubernetes.io/part-of: okd5-local-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: traffic-generator}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: traffic-generator, app.kubernetes.io/part-of: okd5-local-lab}
+    spec:
+      containers:
+        - name: traffic
+          image: okd5-demo:dev
+          imagePullPolicy: Never
+          command: ["python", "/app/traffic.py"]
+          env:
+            - name: TARGETS
+              value: http://frontend:8000/,http://checkout-api:8000/api/checkout,http://order-api:8000/api/orders
+            - {name: TRAFFIC_INTERVAL_SECONDS, value: "10"}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 64Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic-generator
+  namespace: staging
+  labels:
+    app.kubernetes.io/name: traffic-generator
+    app.kubernetes.io/part-of: okd5-local-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: traffic-generator}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: traffic-generator, app.kubernetes.io/part-of: okd5-local-lab}
+    spec:
+      containers:
+        - name: traffic
+          image: okd5-demo:dev
+          imagePullPolicy: Never
+          command: ["python", "/app/traffic.py"]
+          env:
+            - name: TARGETS
+              value: http://frontend:8000/,http://checkout-api:8000/api/checkout,http://order-api:8000/api/orders
+            - {name: TRAFFIC_INTERVAL_SECONDS, value: "10"}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 64Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, runAsUser: 10001, capabilities: {drop: [ALL]}}
