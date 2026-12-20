@@ -1,91 +1,269 @@
 #!/bin/sh
 set -eu
 
+PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/Docker.app/Contents/Resources/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+export PATH
+
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 state_dir="$repo_dir/.okd-local/console"
 kubeconfig="$repo_dir/.okd-local/kind/kubeconfig"
+ca_file="$repo_dir/.okd-local/console/kind-ca.crt"
+reader_manifest="$repo_dir/kubernetes/console-reader.yaml"
+dashboard_manifest="$repo_dir/kubernetes/okd5-developer-dashboard.yaml"
 context=kind-okd5-lab
 image=quay.io/okd/scos-content@sha256:c11bc3c060ac5a3a531103f036edb3c1bd6ec20b3a475228363e8806dfffc601
 plugin_image=quay.io/okd/scos-content@sha256:025d911f8f5faf8b381c31a7318380e3b8083ea6ae8e43ea509251518f0d272c
 container=okd5-console
 plugin_container=okd5-monitoring-plugin
 plugin_id=monitoring-plugin
+agent_label=com.pun630.okd5-console-renewer
+agent_dir="${HOME:?HOME is required}/Library/LaunchAgents"
+agent_path="$agent_dir/$agent_label.plist"
 kubectl_bin=$(command -v kubectl || true)
 
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+
 require_tools() {
   [ -n "$kubectl_bin" ] || fail 'kubectl is required.'
+  command -v kind >/dev/null 2>&1 || fail 'kind is required.'
+  command -v curl >/dev/null 2>&1 || fail 'curl is required.'
   docker info >/dev/null 2>&1 || fail 'Docker Engine is not ready.'
   [ -r "$kubeconfig" ] || fail "Kind kubeconfig missing at $kubeconfig"
+}
+
+require_cluster() {
+  kind get clusters 2>/dev/null | grep -Fxq okd5-lab || fail 'Kind cluster okd5-lab is not running.'
+  "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" \
+    --request-timeout=8s get nodes >/dev/null || fail 'Kind API is not ready.'
+}
+
+apply_console_manifests() {
+  [ -r "$reader_manifest" ] || fail "Console RBAC manifest missing at $reader_manifest"
+  [ -r "$dashboard_manifest" ] || fail "Console Dashboard manifest missing at $dashboard_manifest"
+  "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" apply -f "$reader_manifest" >/dev/null
+  "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" apply -f "$dashboard_manifest" >/dev/null
+}
+
+write_kind_ca() {
+  ca_tmp="$ca_file.tmp"
+  "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" config view --raw \
+    -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > "$ca_tmp"
+  [ -s "$ca_tmp" ] || fail 'Kind CA certificate is missing from kubeconfig.'
+  chmod 644 "$ca_tmp"
+  mv "$ca_tmp" "$ca_file"
+}
+
+ensure_plugin() {
+  if docker container inspect "$plugin_container" >/dev/null 2>&1; then
+    if [ "$(docker inspect -f '{{.State.Running}}' "$plugin_container")" != true ]; then
+      docker start "$plugin_container" >/dev/null
+    fi
+  else
+    docker run -d --name "$plugin_container" --platform linux/amd64 --network kind \
+      --restart unless-stopped --memory 192m --cpus 0.5 \
+      --entrypoint /opt/app-root/plugin-backend "$plugin_image" \
+      -static-path /opt/app-root/web/dist -config-path /opt/app-root/config \
+      -port 9443 -features legacy-dashboards,metrics >/dev/null
+  fi
+}
+
+mint_token() {
+  local_token_tmp="$state_dir/token.tmp"
+  "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" -n okd-console \
+    create token okd-console-reader --duration=24h > "$local_token_tmp"
+  chmod 600 "$local_token_tmp"
+  mv "$local_token_tmp" "$state_dir/token"
+}
+
+run_console_container() {
+  [ -r "$ca_file" ] || fail "Kind CA certificate missing at $ca_file"
+  docker rm -f "$container" >/dev/null 2>&1 || true
+  docker run -d --name "$container" --platform linux/amd64 --network kind \
+    --publish 127.0.0.1:9000:9000 \
+    --mount "type=bind,src=$state_dir/token,dst=/run/console/token,readonly" \
+    --mount "type=bind,src=$ca_file,dst=/run/console/kind-ca.crt,readonly" \
+    --restart unless-stopped \
+    --entrypoint /bin/sh "$image" -ec \
+    'export BRIDGE_K8S_AUTH_BEARER_TOKEN="$(cat /run/console/token)"; export SSL_CERT_FILE=/run/console/kind-ca.crt; exec /opt/bridge/bin/bridge "$@"' \
+    console-bridge \
+    --public-dir=/opt/bridge/static --listen=http://0.0.0.0:9000 \
+    --base-address=http://127.0.0.1:9000 --user-auth=disabled \
+    --k8s-mode=off-cluster \
+    --k8s-mode-off-cluster-endpoint=https://okd5-lab-control-plane:6443 \
+    --k8s-mode-off-cluster-service-account-bearer-token-file=/run/console/token \
+    --k8s-mode-off-cluster-thanos=http://host.docker.internal:9090 \
+    --prometheus-public-url=http://127.0.0.1:9090 \
+    --plugins="$plugin_id=http://$plugin_container:9443" \
+    --plugins-order="$plugin_id" \
+    --i18n-namespaces=plugin__monitoring-plugin \
+    --branding=okd >/dev/null
+}
+
+wait_for_console() {
+  for attempt in $(seq 1 40); do
+    if curl --silent --fail --max-time 2 \
+      http://127.0.0.1:9000/monitoring/dashboards/okd5-developer-overview >/dev/null; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+install_renewer() {
+  mkdir -p "$agent_dir"
+  agent_tmp="$agent_path.tmp"
+  cat > "$agent_tmp" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$agent_label</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$repo_dir/console</string>
+    <string>renew-if-needed</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>900</integer>
+  <key>StandardOutPath</key>
+  <string>$state_dir/renewer.log</string>
+  <key>StandardErrorPath</key>
+  <string>$state_dir/renewer.log</string>
+</dict>
+</plist>
+EOF
+  chmod 600 "$agent_tmp"
+  mv "$agent_tmp" "$agent_path"
+  user_id=$(id -u)
+  launchctl bootout "gui/$user_id" "$agent_path" >/dev/null 2>&1 || true
+  launchctl bootstrap "gui/$user_id" "$agent_path"
+}
+
+remove_renewer() {
+  user_id=$(id -u)
+  launchctl bootout "gui/$user_id" "$agent_path" >/dev/null 2>&1 || true
+  rm -f "$agent_path" "$agent_path.tmp"
+}
+
+renew_token() {
+  require_tools
+  require_cluster
+  mkdir -p "$state_dir"
+  chmod 700 "$state_dir"
+  write_kind_ca
+  apply_console_manifests
+  ensure_plugin
+  mint_token
+  run_console_container
+  wait_for_console || fail 'Console did not become ready after token renewal. Run ./console status.'
+  printf 'Console ServiceAccount token renewed and Console restarted. Token was not displayed.\n'
+}
+
+token_expiry() {
+  [ -r "$state_dir/token" ] || return 1
+  python3 - "$state_dir/token" <<'PY'
+import base64
+import json
+import sys
+try:
+    token = open(sys.argv[1], encoding="ascii").read().strip()
+    payload = token.split(".")[1]
+    payload += "=" * (-len(payload) % 4)
+    print(int(json.loads(base64.urlsafe_b64decode(payload))["exp"]))
+except (OSError, ValueError, KeyError, IndexError, TypeError, json.JSONDecodeError):
+    sys.exit(1)
+PY
 }
 
 case "${1:-status}" in
   start)
     require_tools
-    kind get clusters 2>/dev/null | grep -Fxq okd5-lab || fail 'Kind cluster okd5-lab is not running.'
-    "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" --request-timeout=8s get nodes -o wide || fail 'Kind API is not ready.'
+    require_cluster
     mkdir -p "$state_dir"
     chmod 700 "$state_dir"
-    "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" apply -f "$state_dir/console-reader.yaml"
-    "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" apply -f "$repo_dir/kubernetes/okd5-developer-dashboard.yaml"
-    if docker container inspect "$plugin_container" >/dev/null 2>&1; then
-      [ "$(docker inspect -f '{{.State.Running}}' "$plugin_container")" = true ] || docker start "$plugin_container" >/dev/null
-    else
-      docker run -d --name "$plugin_container" --platform linux/amd64 --network kind \
-        --restart unless-stopped --memory 192m --cpus 0.5 \
-        --entrypoint /opt/app-root/plugin-backend "$plugin_image" \
-        -static-path /opt/app-root/web/dist -config-path /opt/app-root/config \
-        -port 9443 -features legacy-dashboards,metrics >/dev/null
+    write_kind_ca
+    apply_console_manifests
+    ensure_plugin
+    mint_token
+    run_console_container
+    wait_for_console || fail 'Console did not become ready. Run ./console status.'
+    install_renewer || fail 'Console started, but the user LaunchAgent could not be loaded.'
+    printf 'OKD 5 Console is ready at http://127.0.0.1:9000\n'
+    printf 'Automatic token renewal checks every 15 minutes and renews 2 hours before expiry.\n'
+    ;;
+  renew)
+    renew_token
+    ;;
+  renew-if-needed)
+    require_tools
+    now=$(date +%s)
+    expiry=$(token_expiry 2>/dev/null || printf '0')
+    running=false
+    if docker container inspect "$container" >/dev/null 2>&1 \
+      && [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null || true)" = true ]; then
+      running=true
     fi
-    token_tmp="$state_dir/token.tmp"
-    "$kubectl_bin" --kubeconfig "$kubeconfig" --context "$context" -n okd-console create token okd-console-reader --duration=24h > "$token_tmp"
-    chmod 600 "$token_tmp"
-    mv "$token_tmp" "$state_dir/token"
-    docker rm -f "$container" >/dev/null 2>&1 || true
-    docker run -d --name "$container" --platform linux/amd64 --network kind \
-      --publish 127.0.0.1:9000:9000 \
-      --mount "type=bind,src=$state_dir/token,dst=/run/console/token,readonly" \
-      --restart unless-stopped \
-      --entrypoint /bin/sh "$image" -ec \
-      'export BRIDGE_K8S_AUTH_BEARER_TOKEN="$(cat /run/console/token)"; exec /opt/bridge/bin/bridge "$@"' \
-      console-bridge \
-      --public-dir=/opt/bridge/static --listen=http://0.0.0.0:9000 \
-      --base-address=http://127.0.0.1:9000 --user-auth=disabled \
-      --k8s-mode=off-cluster \
-      --k8s-mode-off-cluster-endpoint=https://okd5-lab-control-plane:6443 \
-      --k8s-mode-off-cluster-skip-verify-tls \
-      --k8s-mode-off-cluster-service-account-bearer-token-file=/run/console/token \
-      --k8s-mode-off-cluster-thanos=http://host.docker.internal:9090 \
-      --prometheus-public-url=http://127.0.0.1:9090 \
-      --plugins="$plugin_id=http://$plugin_container:9443" \
-      --plugins-order="$plugin_id" \
-      --i18n-namespaces=plugin__monitoring-plugin \
-      --branding=okd
-    for attempt in $(seq 1 40); do
-      if curl --silent --fail --max-time 2 http://127.0.0.1:9000/ >/dev/null; then
-        printf 'OKD 5 Console is ready at http://127.0.0.1:9000\n'
-        exit 0
-      fi
-      sleep 2
-    done
-    docker logs --tail 60 "$container" >&2
-    fail 'Console did not become ready. Inspect with ./console status.'
+    if [ "$running" != true ] || [ "$expiry" -le "$((now + 7200))" ]; then
+      renew_token
+    fi
     ;;
   stop)
-    if docker container inspect "$container" >/dev/null 2>&1; then
+    remove_renewer
+    if docker container inspect "$container" >/dev/null 2>&1 \
+      && [ "$(docker inspect -f '{{.State.Running}}' "$container")" = true ]; then
       docker stop --time 15 "$container" >/dev/null
-      printf 'OKD 5 Console stopped. Token and Kind data were retained.\n'
-    else
-      printf 'OKD 5 Console is already stopped.\n'
     fi
+    printf 'OKD 5 Console stopped. Automatic renewal is unloaded. Kind data was retained.\n'
     ;;
   status)
-    if docker container inspect "$container" >/dev/null 2>&1 && [ "$(docker inspect -f '{{.State.Running}}' "$container")" = true ]; then
-      docker inspect -f 'Container: {{.Name}} ({{.State.Status}}), {{.Platform}}' "$container"
-      curl --silent --show-error --max-time 4 -o /dev/null -w 'HTTP status: %{http_code}\n' http://127.0.0.1:9000/ || true
+    failed=0
+    if ! docker container inspect "$container" >/dev/null 2>&1 \
+      || [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null || true)" != true ]; then
+      printf 'Console container: stopped\n'
+      failed=1
     else
-      printf 'OKD 5 Console is stopped.\n'
+      printf 'Console container: running\n'
+      page_status=$(curl --silent --show-error --max-time 4 -o /dev/null \
+        -w '%{http_code}' http://127.0.0.1:9000/monitoring/dashboards/okd5-developer-overview || true)
+      printf 'Console Dashboard page: HTTP %s\n' "${page_status:-unreachable}"
+      [ "$page_status" = 200 ] || failed=1
+      if curl --silent --fail --max-time 5 -o /dev/null \
+        http://127.0.0.1:9000/api/kubernetes/api/v1/namespaces; then
+        printf 'Kubernetes API through Console: OK\n'
+      else
+        printf 'Kubernetes API through Console: FAILED\n'
+        failed=1
+      fi
+      if docker exec "$container" sh -ec \
+        'tr "\\000" "\\n" </proc/1/environ | grep -Fxq "SSL_CERT_FILE=/run/console/kind-ca.crt" && test -r /run/console/kind-ca.crt'; then
+        printf 'Kind API TLS CA: trusted and mounted read-only\n'
+      else
+        printf 'Kind API TLS CA: FAILED\n'
+        failed=1
+      fi
+      if curl --silent --fail --max-time 5 \
+        'http://127.0.0.1:9000/api/prometheus/api/v1/query?query=up' \
+        | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("status")=="success" and d.get("data",{}).get("result") else 1)' >/dev/null; then
+        printf 'Prometheus API through Console: OK\n'
+      else
+        printf 'Prometheus API through Console: FAILED\n'
+        failed=1
+      fi
     fi
+    user_id=$(id -u)
+    if launchctl print "gui/$user_id/$agent_label" >/dev/null 2>&1; then
+      printf 'Automatic token renewal: loaded, checks every 15 minutes\n'
+    else
+      printf 'Automatic token renewal: not loaded\n'
+      failed=1
+    fi
+    exit "$failed"
     ;;
-  *) fail 'Usage: ./console {start|stop|status}' ;;
+  *)
+    fail 'Usage: ./console {start|renew|renew-if-needed|stop|status}'
+    ;;
 esac

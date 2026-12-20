@@ -23,7 +23,7 @@
 | แอป Dev | [http://127.0.0.1:30080](http://127.0.0.1:30080) | หน้า Frontend ตัวอย่าง |
 | แอป Staging | [http://127.0.0.1:30083](http://127.0.0.1:30083) | หน้า Frontend ตัวอย่างอีก namespace |
 
-เปิดหรือหยุด Console preview ด้วย `./console start`, `./console stop` และตรวจสอบด้วย `./console status` โทเค็นของ ServiceAccount มีอายุ 24 ชั่วโมง หาก Console ติดต่อ API ไม่ได้ ให้รัน `./console start` เพื่อออกโทเค็นใหม่ หน้านี้เป็น Console จาก OKD 5 ที่เชื่อมกับ Kind จึงไม่มี OpenShift OAuth, Route, Operator, Topology และ Observe แบบคลัสเตอร์ OKD เต็มรูปแบบ
+`./console start` เปิด Console และติดตั้งตัวตรวจ Token ของ macOS ที่ตรวจทุก 15 นาที แล้วสร้าง Token ใหม่เมื่อเหลืออายุต่ำกว่า 2 ชั่วโมง. Console ใช้ CA ของ Kind เพื่อตรวจ TLS ตามปกติและ bind เฉพาะ `127.0.0.1:9000`. `./console status` ตรวจหน้า Dashboard, Kubernetes API, Prometheus API, CA ที่ mount และตัวต่ออายุ. ใช้ `./console renew` เพื่อหมุน Token ทันที และ `./console stop` เพื่อหยุด Console พร้อมปิดตัวตรวจอัตโนมัติ. Token ใช้ ServiceAccount สิทธิ์ get/list/watch ซึ่งไม่มีสิทธิ์อ่าน Secrets หรือแก้ทรัพยากร. หน้านี้เป็น Console จาก OKD 5 ที่เชื่อมกับ Kind จึงไม่มี OpenShift OAuth, Route, Operator, Topology และ Observe แบบคลัสเตอร์ OKD เต็มรูปแบบ
 
 Dashboard Grafana เปิดเป็น Viewer แบบอ่านอย่างเดียวโดยไม่ต้อง Login ที่ localhost; ใช้ตัวกรองและกดลิงก์ไปเครื่องมืออื่นได้. หากต้องการแก้ Dashboard ให้ใช้บัญชี admin เดิม. Volume ใหม่ใช้ admin / admin เป็นค่าเริ่มต้นและควรเปลี่ยนรหัสผ่านทันที
 

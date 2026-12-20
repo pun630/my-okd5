@@ -4,7 +4,7 @@
 
 Image ที่ใช้อยู่คือ `quay.io/okd/scos-content@sha256:c11bc3c060ac5a3a531103f036edb3c1bd6ec20b3a475228363e8806dfffc601` จาก OKD `5.0.0-okd-scos.10` ซึ่งเป็น `linux/amd64`; Docker Desktop บน M4 รัน Image นี้แบบ emulation. Source Console รุ่น `release-5.0` ดูได้ที่ [openshift/console](https://github.com/openshift/console/tree/release-5.0)
 
-> **ภาพประกอบ:** ยังไม่มีภาพจับหน้าจอจริงของ Console ในชุดนี้ เพราะระบบไม่อนุมัติการควบคุม Browser. ภาพ Diagram ด้านล่างแสดงการเชื่อมต่อเท่านั้น ไม่ใช่ภาพหน้าจอหรือหน้า Console จำลอง
+ภาพ Dashboard จริงอยู่ใน PDF และที่ `screenshots/okd-console-dashboard.png`. Dashboard แสดงข้อมูลตัวอย่างจาก Kind และค่าจะเปลี่ยนตามเวลา
 
 ## เปิด Console
 
@@ -15,17 +15,20 @@ Image ที่ใช้อยู่คือ `quay.io/okd/scos-content@sha256:c
 ./console start
 ```
 
-เมื่อขึ้น `HTTP status: 200` ให้เปิด [http://127.0.0.1:9000](http://127.0.0.1:9000). ถ้าไม่เปิด ให้ตรวจ Kind ก่อนด้วย `./okd lab status`. Console มีการตั้ง `user-auth=disabled` สำหรับ Lab นี้ และใช้ ServiceAccount สิทธิ์อ่านข้อมูล; เปิดบริการเฉพาะ Loopback `127.0.0.1` เท่านั้น
+เมื่อ `./console status` แสดง `Console Dashboard page: HTTP 200` ให้เปิด [http://127.0.0.1:9000](http://127.0.0.1:9000). ถ้าไม่เปิด ให้ตรวจ Kind ก่อนด้วย `./okd lab status`. Console มีการตั้ง `user-auth=disabled` สำหรับ Lab นี้ และใช้ ServiceAccount สิทธิ์อ่านข้อมูล; เปิดบริการเฉพาะ Loopback `127.0.0.1` เท่านั้น. สคริปต์ mount CA ของ Kind แบบอ่านอย่างเดียวและตรวจ TLS ตามปกติ
 
 ถ้าขึ้นหน้าว่างหรือข้อมูลไม่โหลด:
 
 1. ตรวจ `./console status` และ `docker logs --tail 80 okd5-console`
 2. ตรวจ Node ว่า `Ready` ด้วย `./okd lab status`
-3. หาก Token หมดอายุ ให้รัน `./console start` เพื่อสร้าง Token 24 ชั่วโมงชุดใหม่
+3. Token จะหมุนอัตโนมัติเมื่อเหลืออายุต่ำกว่า 2 ชั่วโมง โดย LaunchAgent ตรวจทุก 15 นาที
+4. หากต้องการหมุนทันที ให้รัน `./console renew` แล้วตรวจผลด้วย `./console status`
 
 ```sh
-./console stop       # หยุดเฉพาะ Console; ข้อมูล Kind ไม่ถูกลบ
-./console start      # เปิด Console ใหม่
+./console stop       # หยุด Console และปิดตัวต่ออายุอัตโนมัติ
+./console start      # เปิด Console และตัวต่ออายุอัตโนมัติ
+./console renew      # ออก Token ใหม่และเปิด Console ใหม่
+./console status     # ตรวจหน้าเว็บ, Kubernetes API, Prometheus API และตัวต่ออายุ
 ```
 
 ## อ่าน Overview และ Workloads
@@ -44,6 +47,8 @@ Image ที่ใช้อยู่คือ `quay.io/okd/scos-content@sha256:c
 | ConfigMap | การตั้งค่าที่ไม่ใช่รหัสลับ | ใช้เก็บ config ของ Fluent Bit |
 | ServiceAccount | ตัวตนที่ Pod/โปรแกรมใช้เรียก Kubernetes API | Console ใช้ `okd-console-reader` แบบอ่านอย่างเดียว |
 | Events | บันทึกเหตุการณ์ เช่น Scheduled, Pulled, Started, Failed | อ่าน Reason, Message, Object และเวลาเพื่อหาสาเหตุ |
+
+หน้า Dashboard มี 10 panels; กราฟโหลดเมื่อเลื่อนเข้ามาในหน้าจอ ให้เลื่อนลงผ่านทั้งสองแถวก่อนสรุปว่าไม่มีข้อมูล. ตัวกรอง Namespace มี All, `development` และ `staging`; ค่า KPI และ Query ของกราฟเปลี่ยนตามตัวเลือก
 
 ใน `development` และ `staging` มี Deployment `frontend`, `checkout-api`, `order-api` และ `traffic-generator`. ค่า `1/1` ในคอลัมน์ Ready ของ Pod หมายถึง Container พร้อมตาม Readiness probe; `Running` อย่างเดียวไม่รับประกันว่า Endpoint ของแอปตอบถูกต้อง
 
@@ -81,3 +86,5 @@ Topology/Observe แบบ OpenShift ต้องอาศัยข้อมู�
 **ใช้ได้:** ทดลองหน้า Console จาก OKD 5, เลือกดู Namespace, Nodes, Pods, Deployments, Services, Events และ Logs โดยอ่านข้อมูลจาก Kind.
 
 **ยังไม่มี:** OKD Cluster จริง, OAuth, OpenShift Routes, Operators, OperatorHub, Cluster Observability Operator, Thanos/Observe ของ OKD และสิทธิ์แก้ไขทรัพยากร. สถานะ Console ที่พอร์ต 9000 ไม่ได้แปลว่าติดตั้ง OKD สำเร็จ
+
+Console ยังอาจแสดงข้อผิดพลาดเกี่ยวกับการบันทึก User Settings หรือการค้นหา Helm repositories เพราะ ServiceAccount ไม่ได้รับสิทธิ์เขียน ConfigMap หรืออ่าน API กลุ่ม Helm/ConsolePlugin. ข้อจำกัดนี้ไม่เพิ่มสิทธิ์ให้บัญชี และไม่กระทบการอ่าน Pods, Deployments, Services, Logs, Events หรือ Metrics ที่ตรวจแล้ว
